@@ -12,7 +12,35 @@ CLAUDE_CACHE_CONTROL_TYPE = "ephemeral"
 
 
 class ClaudeCacheStrategy(CacheStrategy):
-    """Implements caching for Anthropic's Claude API using cache_control"""
+    """Implements caching for Anthropic's Claude API using cache_control
+
+    Two caching modes available (as of Feb 2026):
+
+    1. EXPLICIT BREAKPOINTS (Current Implementation)
+       - Place cache_control on individual content blocks
+       - Max 4 breakpoints per request
+       - Full control over cache placement
+
+    2. AUTOMATIC MODE (New)
+       - Add cache_control at request top-level
+       - Claude automatically applies to last cacheable block
+       - Simpler but less control
+
+    Cache Isolation:
+    - Per-workspace (not org-level) - Feb 2026 update
+    - Different workspaces in same org have separate caches
+
+    Min Tokens by Model:
+    - Claude Opus 4.6/4.5: 4096
+    - Claude Sonnet 4.6: 2048
+    - Claude Sonnet 4.5+: 1024
+    - Claude Haiku 4.5: 4096
+    - Claude Haiku 3.5: 2048
+
+    TTL Options:
+    - "5m" (default, if no ttl specified)
+    - "1h" (requires explicit ttl field)
+    """
 
     def __init__(self, config: CacheConfig):
         super().__init__(config)
@@ -21,7 +49,12 @@ class ClaudeCacheStrategy(CacheStrategy):
         """
         Add cache_control directives to Claude request
 
-        Claude supports up to 4 cache breakpoints via cache_control blocks
+        Implements EXPLICIT BREAKPOINT mode:
+        - Places cache_control on individual content blocks
+        - Supports up to 4 cache breakpoints per request
+        - Applies TTL if configured (5m default, 1h available)
+
+        Future: Could add support for AUTOMATIC mode (top-level cache_control)
         """
         try:
             if not self.should_cache(structure):
