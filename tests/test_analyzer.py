@@ -3,6 +3,7 @@
 import pytest
 from cache_sdk.core.analyzer import CacheAnalyzer
 from cache_sdk.core.structures import CacheRegionType, ContentType
+from cache_sdk.utils.helpers import estimate_tokens
 
 
 @pytest.fixture
@@ -85,12 +86,12 @@ def test_cache_ratio(analyzer):
     assert structure.cache_ratio > 0  # Has some cacheable content
 
 
-def test_token_estimation(analyzer):
+def test_token_estimation():
     """Test token count estimation"""
     # Each 4 chars ≈ 1 token
     text = "Hello world"  # 11 chars ≈ 3 tokens
-    tokens = analyzer._estimate_tokens(text)
-    
+    tokens = estimate_tokens(text)
+
     assert tokens >= 1
     assert tokens <= 5
 

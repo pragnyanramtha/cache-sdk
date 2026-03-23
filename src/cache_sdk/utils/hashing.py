@@ -4,6 +4,22 @@ import hashlib
 import json
 
 
+def _hash_hex(text: str, truncate: int = 16) -> str:
+    """
+    Generate SHA256 hash hex and optionally truncate
+
+    Args:
+        text: Text to hash
+        truncate: Length to truncate hash to (0 = no truncation)
+
+    Returns:
+        Hex hash string
+    """
+    hash_obj = hashlib.sha256(text.encode())
+    hash_hex = hash_obj.hexdigest()
+    return hash_hex[:truncate] if truncate > 0 else hash_hex
+
+
 def hash_request(request: dict, truncate: int = 16) -> str:
     """
     Generate a hash of a request dict
@@ -15,14 +31,8 @@ def hash_request(request: dict, truncate: int = 16) -> str:
     Returns:
         Hex hash string
     """
-    # Create a sorted JSON representation for consistent hashing
     json_str = json.dumps(request, sort_keys=True, default=str)
-    hash_obj = hashlib.sha256(json_str.encode())
-    hash_hex = hash_obj.hexdigest()
-
-    if truncate > 0:
-        return hash_hex[:truncate]
-    return hash_hex
+    return _hash_hex(json_str, truncate)
 
 
 def hash_string(text: str, truncate: int = 16) -> str:
@@ -36,9 +46,4 @@ def hash_string(text: str, truncate: int = 16) -> str:
     Returns:
         Hex hash string
     """
-    hash_obj = hashlib.sha256(text.encode())
-    hash_hex = hash_obj.hexdigest()
-
-    if truncate > 0:
-        return hash_hex[:truncate]
-    return hash_hex
+    return _hash_hex(text, truncate)

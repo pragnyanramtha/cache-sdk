@@ -1,19 +1,24 @@
 """Metrics collection and tracking"""
 
 from cache_sdk.core.structures import CacheMetrics, CacheStatistics
-from collections import defaultdict
+from collections import defaultdict, deque
+from typing import Optional
 
 
 class MetricsCollector:
-    """Collects and aggregates cache metrics"""
+    """Collects and aggregates cache metrics with bounded memory usage"""
 
-    def __init__(self):
-        self.metrics: list[CacheMetrics] = []
+    DEFAULT_MAX_ENTRIES = 10000  # Keep last 10k metrics
+
+    def __init__(self, max_entries: Optional[int] = None):
+        self.max_entries = max_entries or self.DEFAULT_MAX_ENTRIES
+        # Use deque with maxlen for automatic FIFO eviction
+        self.metrics: deque[CacheMetrics] = deque(maxlen=self.max_entries)
         self.stats = CacheStatistics()
         self.provider_counts = defaultdict(int)
 
     def record(self, metrics: CacheMetrics):
-        """Record a cache metric"""
+        """Record a cache metric (old metrics evicted when list reaches max_entries)"""
         self.metrics.append(metrics)
 
         # Update aggregated stats
@@ -35,8 +40,8 @@ class MetricsCollector:
         return self.stats
 
     def get_metrics(self) -> list[CacheMetrics]:
-        """Get all recorded metrics"""
-        return self.metrics
+        """Get all recorded metrics as a list"""
+        return list(self.metrics)
 
     def get_latest_metric(self) -> CacheMetrics | None:
         """Get the most recent metric"""
