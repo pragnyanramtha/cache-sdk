@@ -67,6 +67,26 @@ class GeminiClient(BaseCacheClient):
         )
         return hashlib.sha256(key_data.encode()).hexdigest()[:16]
 
+    def _convert_ttl_to_seconds(self, ttl_str: str) -> str:
+        """Convert TTL string to Gemini format (e.g., '1h' -> '3600s')"""
+        if not ttl_str:
+            return None
+
+        # Remove any existing 's' suffix
+        ttl_str = ttl_str.rstrip('s')
+
+        # Parse and convert to seconds
+        import re
+        match = re.match(r'(\d+(?:\.\d+)?)\s*([smhd])', ttl_str)
+        if not match:
+            logger.warning(f"Invalid TTL format: {ttl_str}, skipping TTL")
+            return None
+
+        value, unit = float(match.group(1)), match.group(2)
+        multipliers = {'s': 1, 'm': 60, 'h': 3600, 'd': 86400}
+        seconds = int(value * multipliers.get(unit, 1))
+        return f"{seconds}s"
+
     def _create_cache(self, system_instruction: str, tools: list = None) -> str:
         """
         Create an explicit cache on Gemini API
@@ -88,14 +108,19 @@ class GeminiClient(BaseCacheClient):
             }
 
             if system_instruction:
-                cache_request["systemInstruction"] = {"text": system_instruction}
+                cache_request["systemInstruction"] = {
+                    "parts": [{"text": system_instruction}],
+                    "role": "user"
+                }
 
             if tools:
                 cache_request["tools"] = tools
 
-            # Set TTL
+            # Set TTL (convert to seconds format: "3600s")
             if self.cache_config.gemini_cache_ttl:
-                cache_request["ttl"] = self.cache_config.gemini_cache_ttl
+                ttl_seconds = self._convert_ttl_to_seconds(self.cache_config.gemini_cache_ttl)
+                if ttl_seconds:
+                    cache_request["ttl"] = ttl_seconds
 
             # Make API request
             response = httpx.post(
