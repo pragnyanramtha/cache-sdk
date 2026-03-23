@@ -1,8 +1,11 @@
 """Groq-specific caching strategy"""
 
+import logging
 from cache_sdk.strategies.base import CacheStrategy
 from cache_sdk.core.structures import CacheStructure, CacheMetrics
 from cache_sdk.core.config import CacheConfig
+
+logger = logging.getLogger(__name__)
 
 
 class GroqCacheStrategy(CacheStrategy):
@@ -28,21 +31,32 @@ class GroqCacheStrategy(CacheStrategy):
 
     def extract_cache_metrics(self, response) -> CacheMetrics:
         """Extract cache metrics from Groq response"""
-        # Groq may expose cache info via usage field in future versions
-        usage = getattr(response, "usage", None)
+        try:
+            usage = getattr(response, "usage", None)
 
-        # For now, Groq doesn't expose cache hit info via response
-        # This is a limitation of their current API
-        cache_hit = False
-        cache_read_tokens = 0
+            # Groq now exposes cached_tokens in the usage object (2025+)
+            cache_read_tokens = 0
+            if usage:
+                cache_read_tokens = getattr(usage, "cached_tokens", 0)
 
-        metrics = CacheMetrics(
-            provider="groq",
-            cache_hit=cache_hit,
-            cache_read_tokens=cache_read_tokens,
-            cache_write_tokens=0,
-            input_tokens=getattr(usage, "prompt_tokens", 0) if usage else 0,
-            output_tokens=getattr(usage, "completion_tokens", 0) if usage else 0,
-        )
+            cache_hit = cache_read_tokens > 0
 
-        return metrics
+            metrics = CacheMetrics(
+                provider="groq",
+                cache_hit=cache_hit,
+                cache_read_tokens=cache_read_tokens,
+                cache_write_tokens=0,
+                input_tokens=getattr(usage, "prompt_tokens", 0) if usage else 0,
+                output_tokens=getattr(usage, "completion_tokens", 0) if usage else 0,
+            )
+
+            return metrics
+        except Exception as e:
+            logger.exception("Error extracting Groq cache metrics")
+            return CacheMetrics(
+                provider="groq",
+                cache_hit=False,
+                cache_read_tokens=0,
+                input_tokens=0,
+                output_tokens=0,
+            )
