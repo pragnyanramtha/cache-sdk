@@ -57,9 +57,9 @@ def test_should_cache_threshold(analyzer):
     should_cache = analyzer.should_cache(small_structure)
     assert should_cache is False  # Too small
     
-    # Large request
+    # Large request (need ~4096+ chars for 1024+ tokens)
     large_request = {
-        "system": "You are an expert. " * 100,
+        "system": "You are an expert. " * 250,  # 20*250=5000 chars / 4 = 1250 tokens
         "messages": [{"role": "user", "content": "Hello"}]
     }
     large_structure = analyzer.analyze(large_request)

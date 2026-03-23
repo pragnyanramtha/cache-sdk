@@ -7,10 +7,16 @@ from cache_sdk.clients import (
     AsyncAnthropic,
     OpenAI,
     AsyncOpenAI,
-    GeminiClient,
     GroqClient,
     GroqAsyncClient,
 )
+
+# Optional: Gemini support
+try:
+    from cache_sdk.clients import GeminiClient
+except ImportError:
+    GeminiClient = None
+
 from cache_sdk.metrics.collector import get_metrics, reset_metrics
 
 __all__ = [

@@ -126,7 +126,12 @@ class CacheAnalyzer:
                     offset += last_msg_tokens
 
         structure.regions = regions
-        structure.total_tokens = token_count
+
+        # Calculate total tokens from all regions
+        if regions:
+            structure.total_tokens = max(r.end_token for r in regions)
+        else:
+            structure.total_tokens = 0
 
         # Calculate cacheable tokens (everything except dynamic)
         structure.cacheable_tokens = sum(

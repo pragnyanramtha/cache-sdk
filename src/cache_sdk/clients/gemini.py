@@ -1,6 +1,10 @@
 """Google Gemini client wrapper with caching support"""
 
-from google import genai
+try:
+    from google import genai
+except ImportError:
+    genai = None
+
 from cache_sdk.clients.base import BaseCacheClient
 from cache_sdk.core.config import CacheConfig
 

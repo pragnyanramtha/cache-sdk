@@ -2,7 +2,13 @@
 
 from cache_sdk.clients.claude import ClaudeClient, ClaudeAsyncClient
 from cache_sdk.clients.openai import OpenAIClient, OpenAIAsyncClient
-from cache_sdk.clients.gemini import GeminiClient
+
+# Try to import Gemini (optional)
+try:
+    from cache_sdk.clients.gemini import GeminiClient
+except ImportError:
+    GeminiClient = None
+
 from cache_sdk.clients.groq import GroqClient, GroqAsyncClient
 
 # Alias imports for convenience (match provider names exactly)
