@@ -18,13 +18,16 @@ class ClaudeClient(BaseCacheClient, Anthropic):
     def __init__(self, *args, cache_config: CacheConfig = None, **kwargs):
         # Initialize cache config first
         cache_config = cache_config or CacheConfig()
-        
+
         # Extract cache-specific kwargs before passing to parent
         cache_kwargs = {k: v for k, v in kwargs.items() if k.startswith("cache_")}
         parent_kwargs = {k: v for k, v in kwargs.items() if not k.startswith("cache_")}
 
         # Initialize parent Anthropic client
         super().__init__(*args, cache_config=cache_config, **parent_kwargs)
+
+        # Store reference to parent's messages manager for proxy access
+        self._parent_messages = Anthropic.messages.fget(self)
 
     def _get_provider_name(self) -> str:
         return "claude"
@@ -58,7 +61,8 @@ class MessageProxy:
 
     def __init__(self, client: ClaudeClient):
         self.client = client
-        self._messages = super(Anthropic, client).messages
+        # Get the parent's messages manager stored during client init
+        self._messages = client._parent_messages
 
     def create(self, **kwargs):
         """Intercept create with caching"""
@@ -126,6 +130,9 @@ class ClaudeAsyncClient(BaseAsyncCacheClient, AsyncAnthropic):
         # Initialize parent AsyncAnthropic client
         super().__init__(*args, cache_config=cache_config, **parent_kwargs)
 
+        # Store reference to parent's messages manager for proxy access
+        self._parent_messages = AsyncAnthropic.messages.fget(self)
+
     def _get_provider_name(self) -> str:
         return "claude"
 
@@ -157,7 +164,8 @@ class AsyncMessageProxy:
 
     def __init__(self, client: ClaudeAsyncClient):
         self.client = client
-        self._messages = super(AsyncAnthropic, client).messages
+        # Get the parent's messages manager stored during client init
+        self._messages = client._parent_messages
 
     async def create(self, **kwargs):
         """Intercept async create with caching"""
