@@ -10,7 +10,36 @@ logger = logging.getLogger(__name__)
 
 
 class OpenAICacheStrategy(CacheStrategy):
-    """Implements caching for OpenAI API using prompt_cache_key and retention policy"""
+    """Implements caching for OpenAI API using prompt_cache_key and retention policy
+
+    VERIFIED Parameters (2026-03-23):
+    - prompt_cache_key: Combines with prefix hash for routing and cache hits
+    - prompt_cache_retention: "in_memory" (default) or "24h" (extended)
+
+    Cache Mechanics:
+    - Automatic caching (no extra code needed)
+    - Min 1024 tokens required for cache eligibility
+    - In-memory: 5-10 min lifetime, up to 1h off-peak
+    - 24h: Full 24-hour retention available
+    - Per-organization (not shared across orgs)
+    - Overflow: If same prefix+key exceeds ~15 RPM, routes to extra machines
+
+    Models Supporting Caching:
+    - gpt-5.4, gpt-5.2, gpt-5.1, gpt-5.1-codex variants
+    - gpt-5, gpt-4.1 and newer
+    - Requires gpt-4o or newer
+
+    Response Structure:
+    usage: {
+        prompt_tokens: int,
+        completion_tokens: int,
+        total_tokens: int,
+        prompt_tokens_details: {
+            cached_tokens: int,
+            regular_tokens: int  # (prompt_tokens - cached_tokens)
+        }
+    }
+    """
 
     VALID_RETENTION_POLICIES = {"in_memory", "24h"}
 
