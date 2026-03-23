@@ -6,6 +6,10 @@ from cache_sdk.core.structures import (
     CacheStructure,
     ContentType,
 )
+from cache_sdk.utils.helpers import estimate_tokens
+
+# Threshold for classifying early messages as "stable" vs "static"
+STABLE_MESSAGE_THRESHOLD = 2
 
 
 class CacheAnalyzer:
@@ -33,7 +37,7 @@ class CacheAnalyzer:
         if "system" in request:
             system = request["system"]
             if isinstance(system, str):
-                system_tokens = self._estimate_tokens(system)
+                system_tokens = estimate_tokens(system)
                 token_count += system_tokens
                 regions.append(
                     CacheRegion(
@@ -50,7 +54,7 @@ class CacheAnalyzer:
                 for idx, item in enumerate(system):
                     if isinstance(item, dict) and "text" in item:
                         text = item["text"]
-                        tokens = self._estimate_tokens(text)
+                        tokens = estimate_tokens(text)
                         regions.append(
                             CacheRegion(
                                 type=CacheRegionType.STATIC,
@@ -68,8 +72,10 @@ class CacheAnalyzer:
         if "tools" in request:
             tools = request["tools"]
             if isinstance(tools, list):
-                tools_str = str(tools)
-                tools_tokens = self._estimate_tokens(tools_str)
+                # Use JSON for accurate token counting
+                import json
+                tools_str = json.dumps(tools)
+                tools_tokens = estimate_tokens(tools_str)
                 offset = token_count
                 token_count += tools_tokens
                 regions.append(
@@ -91,10 +97,10 @@ class CacheAnalyzer:
                 # First messages are usually more stable (context/examples)
                 for idx, msg in enumerate(messages[:-1]):  # All but last
                     msg_str = str(msg)
-                    msg_tokens = self._estimate_tokens(msg_str)
+                    msg_tokens = estimate_tokens(msg_str)
                     # Earlier messages are more likely to be examples/static
                     region_type = (
-                        CacheRegionType.STABLE if idx < 2 else CacheRegionType.STATIC
+                        CacheRegionType.STABLE if idx < STABLE_MESSAGE_THRESHOLD else CacheRegionType.STATIC
                     )
                     regions.append(
                         CacheRegion(
@@ -112,7 +118,7 @@ class CacheAnalyzer:
                 if messages:
                     last_msg = messages[-1]
                     last_msg_str = str(last_msg)
-                    last_msg_tokens = self._estimate_tokens(last_msg_str)
+                    last_msg_tokens = estimate_tokens(last_msg_str)
                     regions.append(
                         CacheRegion(
                             type=CacheRegionType.DYNAMIC,
@@ -141,15 +147,6 @@ class CacheAnalyzer:
         )
 
         return structure
-
-    def _estimate_tokens(self, text: str) -> int:
-        """
-        Rough estimate of token count
-        Rule of thumb: 1 token ≈ 4 characters
-        """
-        if isinstance(text, str):
-            return max(1, len(text) // 4)
-        return 1
 
     def should_cache(self, structure: CacheStructure) -> bool:
         """Determine if request should use caching"""

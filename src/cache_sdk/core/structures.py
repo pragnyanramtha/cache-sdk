@@ -110,6 +110,7 @@ class CacheStatistics:
     total_input_tokens: int = 0
     total_output_tokens: int = 0
     total_cost_usd: float = 0.0
+    total_latency_ms: float = 0.0
     provider_stats: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     @property
@@ -121,10 +122,10 @@ class CacheStatistics:
 
     @property
     def avg_latency_ms(self) -> float:
-        """Average latency per request"""
+        """Average latency per request in milliseconds"""
         if self.total_requests == 0:
             return 0.0
-        return self.total_input_tokens / self.total_requests  # Placeholder
+        return self.total_latency_ms / self.total_requests
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to dictionary for JSON serialization"""
