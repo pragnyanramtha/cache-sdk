@@ -9,7 +9,38 @@ logger = logging.getLogger(__name__)
 
 
 class GeminiCacheStrategy(CacheStrategy):
-    """Implements caching for Google Gemini API using explicit caches"""
+    """Implements caching for Google Gemini API using explicit caches
+
+    VERIFIED API Details (2026-03-23):
+
+    Cache Creation:
+    - Endpoint: POST https://generativelanguage.googleapis.com/v1beta/cachedContents
+    - Requires model, optional systemInstruction, tools, toolConfig, displayName
+
+    TTL Format (IMPORTANT - Duration seconds):
+    - NOT "1h" but "3600s" (seconds format required)
+    - Examples: "300s" (5m), "3600s" (1h), "86400s" (24h)
+
+    systemInstruction Structure:
+    {
+        "parts": [{"text": "Your instructions..."}],
+        "role": "user"
+    }
+
+    CRUD Operations Available:
+    - POST /v1beta/cachedContents - create
+    - GET /v1beta/cachedContents - list
+    - GET /v1beta/cachedContents/{id} - get one
+    - PATCH /v1beta/cachedContents/{id} - update TTL/expireTime
+    - DELETE /v1beta/cachedContents/{id} - delete
+
+    Using Cache in generateContent:
+    - Pass cached_content field with cache name: "cachedContents/{id}"
+
+    Response Metrics:
+    - usageMetadata on CachedContent resource
+    - usageMetadata on GenerateContent response (when using cache)
+    """
 
     def __init__(self, config: CacheConfig):
         super().__init__(config)
