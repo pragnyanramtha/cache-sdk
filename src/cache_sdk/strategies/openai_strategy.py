@@ -1,17 +1,30 @@
 """OpenAI-specific caching strategy"""
 
 import hashlib
+import logging
 from cache_sdk.strategies.base import CacheStrategy
 from cache_sdk.core.structures import CacheStructure, CacheMetrics
 from cache_sdk.core.config import CacheConfig
+
+logger = logging.getLogger(__name__)
 
 
 class OpenAICacheStrategy(CacheStrategy):
     """Implements caching for OpenAI API using prompt_cache_key and retention policy"""
 
+    VALID_RETENTION_POLICIES = {"in_memory", "24h"}
+
     def __init__(self, config: CacheConfig):
         super().__init__(config)
         self._cache_key_cache = {}  # Local cache of generated cache keys
+
+        # Validate retention policy
+        if config.openai_retention_policy not in self.VALID_RETENTION_POLICIES:
+            logger.warning(
+                f"OpenAI retention policy '{config.openai_retention_policy}' "
+                f"may not be valid. Supported: {self.VALID_RETENTION_POLICIES}. "
+                f"Please verify against latest OpenAI API documentation."
+            )
 
     def optimize_request(self, request: dict, structure: CacheStructure) -> dict:
         """
@@ -21,29 +34,33 @@ class OpenAICacheStrategy(CacheStrategy):
         - prompt_cache_key: Deterministic key for routing/cache matching
         - prompt_cache_retention: "in_memory" or "24h"
         """
-        if not self.should_cache(structure):
+        try:
+            if not self.should_cache(structure):
+                return request
+
+            optimized = dict(request)
+
+            # Generate or use provided cache key
+            if self.config.openai_cache_key:
+                cache_key = self.config.openai_cache_key
+            else:
+                cache_key = self._generate_cache_key(request)
+
+            optimized["prompt_cache_key"] = cache_key
+            optimized["prompt_cache_retention"] = self.config.openai_retention_policy
+
+            return optimized
+        except Exception as e:
+            logger.exception("Error optimizing OpenAI request for caching")
+            logger.warning("Falling back to non-cached request")
             return request
-
-        optimized = dict(request)
-
-        # Generate or use provided cache key
-        if self.config.openai_cache_key:
-            cache_key = self.config.openai_cache_key
-        else:
-            cache_key = self._generate_cache_key(request)
-
-        optimized["prompt_cache_key"] = cache_key
-
-        # Set retention policy
-        optimized["prompt_cache_retention"] = self.config.openai_retention_policy
-
-        return optimized
 
     def _generate_cache_key(self, request: dict) -> str:
         """
         Generate deterministic cache key from request
 
         Uses hash of system prompt + model + key params to ensure consistency
+        Caches results to avoid repeated hashing of identical requests.
         """
         key_components = []
 
@@ -66,32 +83,49 @@ class OpenAICacheStrategy(CacheStrategy):
             key_components.append(str(request["tools"]))
 
         key_string = "|".join(key_components)
+
+        # Check cache before hashing
+        if key_string in self._cache_key_cache:
+            return self._cache_key_cache[key_string]
+
+        # Generate and cache the hash
         cache_key = hashlib.sha256(key_string.encode()).hexdigest()[:16]
+        self._cache_key_cache[key_string] = cache_key
 
         return cache_key
 
     def extract_cache_metrics(self, response) -> CacheMetrics:
         """Extract cache metrics from OpenAI response"""
-        usage = getattr(response, "usage", None)
-        
-        cache_read_tokens = 0
-        
-        if usage:
-            prompt_tokens_details = getattr(usage, "prompt_tokens_details", None)
-            if prompt_tokens_details:
-                cache_read_tokens = getattr(
-                    prompt_tokens_details, "cached_tokens", 0
-                )
+        try:
+            usage = getattr(response, "usage", None)
 
-        cache_hit = cache_read_tokens > 0
+            cache_read_tokens = 0
 
-        metrics = CacheMetrics(
-            provider="openai",
-            cache_hit=cache_hit,
-            cache_read_tokens=cache_read_tokens,
-            cache_write_tokens=0,  # OpenAI doesn't separate write tokens
-            input_tokens=getattr(usage, "prompt_tokens", 0) if usage else 0,
-            output_tokens=getattr(usage, "completion_tokens", 0) if usage else 0,
-        )
+            if usage:
+                prompt_tokens_details = getattr(usage, "prompt_tokens_details", None)
+                if prompt_tokens_details:
+                    cache_read_tokens = getattr(
+                        prompt_tokens_details, "cached_tokens", 0
+                    )
 
-        return metrics
+            cache_hit = cache_read_tokens > 0
+
+            metrics = CacheMetrics(
+                provider="openai",
+                cache_hit=cache_hit,
+                cache_read_tokens=cache_read_tokens,
+                cache_write_tokens=0,  # OpenAI doesn't separate write tokens
+                input_tokens=getattr(usage, "prompt_tokens", 0) if usage else 0,
+                output_tokens=getattr(usage, "completion_tokens", 0) if usage else 0,
+            )
+
+            return metrics
+        except Exception as e:
+            logger.exception("Error extracting OpenAI cache metrics")
+            return CacheMetrics(
+                provider="openai",
+                cache_hit=False,
+                cache_read_tokens=0,
+                input_tokens=0,
+                output_tokens=0,
+            )
