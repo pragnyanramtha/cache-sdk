@@ -1,7 +1,9 @@
 """Groq client wrapper with caching support"""
 
-from groq import Groq, AsyncGroq
-from cache_sdk.clients.base import BaseCacheClient, BaseAsyncCacheClient
+from groq import AsyncGroq, Groq
+
+from cache_sdk.clients.base import BaseAsyncCacheClient, BaseCacheClient
+from cache_sdk.clients.proxies import AsyncChatProxy, ChatProxy
 from cache_sdk.core.config import CacheConfig
 
 
@@ -34,44 +36,8 @@ class GroqClient(BaseCacheClient, Groq):
     def __getattr__(self, name):
         """Delegate attribute access"""
         if name == "chat":
-            return GroqChatProxy(self)
+            return ChatProxy(self, super(Groq, self).chat)
         return super().__getattr__(name)
-
-
-class GroqChatProxy:
-    """Proxy for chat attribute"""
-
-    def __init__(self, client: GroqClient):
-        self.client = client
-        self._chat = super(Groq, client).chat
-
-    def __getattr__(self, name):
-        """Intercept completions"""
-        if name == "completions":
-            return GroqCompletionsProxy(self.client, self._chat.completions)
-        return getattr(self._chat, name)
-
-
-class GroqCompletionsProxy:
-    """Proxy for chat.completions"""
-
-    def __init__(self, client: GroqClient, completions):
-        self.client = client
-        self._completions = completions
-
-    def create(self, **kwargs):
-        """Intercept create with caching"""
-        request = dict(kwargs)
-        optimized_request = self.client._optimize_request(request)
-
-        response = self._completions.create(**optimized_request)
-        self.client._record_metrics(response)
-
-        return response
-
-    def __getattr__(self, name):
-        """Delegate other attributes"""
-        return getattr(self._completions, name)
 
 
 class GroqAsyncClient(BaseAsyncCacheClient, AsyncGroq):
@@ -95,41 +61,5 @@ class GroqAsyncClient(BaseAsyncCacheClient, AsyncGroq):
     def __getattr__(self, name):
         """Delegate attribute access"""
         if name == "chat":
-            return AsyncGroqChatProxy(self)
+            return AsyncChatProxy(self, super(AsyncGroq, self).chat)
         return super().__getattr__(name)
-
-
-class AsyncGroqChatProxy:
-    """Proxy for async chat attribute"""
-
-    def __init__(self, client: GroqAsyncClient):
-        self.client = client
-        self._chat = super(AsyncGroq, client).chat
-
-    def __getattr__(self, name):
-        """Intercept completions"""
-        if name == "completions":
-            return AsyncGroqCompletionsProxy(self.client, self._chat.completions)
-        return getattr(self._chat, name)
-
-
-class AsyncGroqCompletionsProxy:
-    """Proxy for async chat.completions"""
-
-    def __init__(self, client: GroqAsyncClient, completions):
-        self.client = client
-        self._completions = completions
-
-    async def create(self, **kwargs):
-        """Intercept async create with caching"""
-        request = dict(kwargs)
-        optimized_request = self.client._optimize_request(request)
-
-        response = await self._completions.create(**optimized_request)
-        self.client._record_metrics(response)
-
-        return response
-
-    def __getattr__(self, name):
-        """Delegate other attributes"""
-        return getattr(self._completions, name)

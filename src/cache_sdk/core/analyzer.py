@@ -1,5 +1,7 @@
 """Cache analysis - Identifies static/dynamic content in requests"""
 
+from __future__ import annotations
+
 from cache_sdk.core.structures import (
     CacheRegion,
     CacheRegionType,
@@ -8,8 +10,13 @@ from cache_sdk.core.structures import (
 )
 from cache_sdk.utils.helpers import estimate_tokens
 
-# Threshold for classifying early messages as "stable" vs "static"
 STABLE_MESSAGE_THRESHOLD = 2
+SYSTEM_PREVIEW_LIMIT = 100
+MESSAGE_PREVIEW_LIMIT = 50
+TOOL_PREVIEW_LIMIT = 100
+SYSTEM_PRIORITY = 2
+TOOL_PRIORITY = 1
+MESSAGE_PRIORITY = 0
 
 
 class CacheAnalyzer:
@@ -37,7 +44,7 @@ class CacheAnalyzer:
         if "system" in request:
             system = request["system"]
             if isinstance(system, str):
-                system_tokens = estimate_tokens(system)
+                system_tokens = estimate_tokens(system, provider=provider)
                 token_count += system_tokens
                 regions.append(
                     CacheRegion(
@@ -45,8 +52,8 @@ class CacheAnalyzer:
                         content_type=ContentType.SYSTEM,
                         start_token=0,
                         end_token=system_tokens,
-                        content=system[:100],  # Store summary
-                        priority=2,  # High priority
+                        content=system[:SYSTEM_PREVIEW_LIMIT],  # Store summary
+                        priority=SYSTEM_PRIORITY,
                     )
                 )
             elif isinstance(system, list):
@@ -54,15 +61,15 @@ class CacheAnalyzer:
                 for idx, item in enumerate(system):
                     if isinstance(item, dict) and "text" in item:
                         text = item["text"]
-                        tokens = estimate_tokens(text)
+                        tokens = estimate_tokens(text, provider=provider)
                         regions.append(
                             CacheRegion(
                                 type=CacheRegionType.STATIC,
                                 content_type=ContentType.SYSTEM,
                                 start_token=offset,
                                 end_token=offset + tokens,
-                                content=text[:100],
-                                priority=2,
+                                content=text[:SYSTEM_PREVIEW_LIMIT],
+                                priority=SYSTEM_PRIORITY,
                             )
                         )
                         offset += tokens
@@ -75,7 +82,7 @@ class CacheAnalyzer:
                 # Use JSON for accurate token counting
                 import json
                 tools_str = json.dumps(tools)
-                tools_tokens = estimate_tokens(tools_str)
+                tools_tokens = estimate_tokens(tools_str, provider=provider)
                 offset = token_count
                 token_count += tools_tokens
                 regions.append(
@@ -84,8 +91,8 @@ class CacheAnalyzer:
                         content_type=ContentType.TOOL,
                         start_token=offset,
                         end_token=offset + tools_tokens,
-                        content=tools_str[:100],
-                        priority=1,
+                        content=tools_str[:TOOL_PREVIEW_LIMIT],
+                        priority=TOOL_PRIORITY,
                     )
                 )
 
@@ -97,19 +104,18 @@ class CacheAnalyzer:
                 # First messages are usually more stable (context/examples)
                 for idx, msg in enumerate(messages[:-1]):  # All but last
                     msg_str = str(msg)
-                    msg_tokens = estimate_tokens(msg_str)
+                    msg_tokens = estimate_tokens(msg_str, provider=provider)
                     # Earlier messages are more likely to be examples/static
-                    region_type = (
-                        CacheRegionType.STABLE if idx < STABLE_MESSAGE_THRESHOLD else CacheRegionType.STATIC
-                    )
+                    is_stable = idx < STABLE_MESSAGE_THRESHOLD
+                    region_type = CacheRegionType.STABLE if is_stable else CacheRegionType.STATIC
                     regions.append(
                         CacheRegion(
                             type=region_type,
                             content_type=ContentType.MESSAGE,
                             start_token=offset,
                             end_token=offset + msg_tokens,
-                            content=msg_str[:50],
-                            priority=0,
+                            content=msg_str[:MESSAGE_PREVIEW_LIMIT],
+                            priority=MESSAGE_PRIORITY,
                         )
                     )
                     offset += msg_tokens
@@ -118,15 +124,15 @@ class CacheAnalyzer:
                 if messages:
                     last_msg = messages[-1]
                     last_msg_str = str(last_msg)
-                    last_msg_tokens = estimate_tokens(last_msg_str)
+                    last_msg_tokens = estimate_tokens(last_msg_str, provider=provider)
                     regions.append(
                         CacheRegion(
                             type=CacheRegionType.DYNAMIC,
                             content_type=ContentType.USER,
                             start_token=offset,
                             end_token=offset + last_msg_tokens,
-                            content=last_msg_str[:50],
-                            priority=0,
+                            content=last_msg_str[:MESSAGE_PREVIEW_LIMIT],
+                            priority=MESSAGE_PRIORITY,
                         )
                     )
                     offset += last_msg_tokens

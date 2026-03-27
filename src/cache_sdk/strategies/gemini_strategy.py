@@ -1,9 +1,11 @@
 """Google Gemini-specific caching strategy"""
 
 import logging
-from cache_sdk.strategies.base import CacheStrategy
-from cache_sdk.core.structures import CacheStructure, CacheMetrics
+from typing import Any, Dict
+
 from cache_sdk.core.config import CacheConfig
+from cache_sdk.core.structures import CacheMetrics, CacheStructure
+from cache_sdk.strategies.base import CacheStrategy
 
 logger = logging.getLogger(__name__)
 
@@ -46,7 +48,9 @@ class GeminiCacheStrategy(CacheStrategy):
         super().__init__(config)
         self._cache_ids = {}  # Track cache IDs for reuse
 
-    def optimize_request(self, request: dict, structure: CacheStructure) -> dict:
+    def optimize_request(
+        self, request: Dict[str, Any], structure: CacheStructure
+    ) -> Dict[str, Any]:
         """
         Prepare Gemini request for caching
 
@@ -78,12 +82,12 @@ class GeminiCacheStrategy(CacheStrategy):
             )
 
             return optimized
-        except Exception as e:
+        except Exception:
             logger.exception("Error optimizing Gemini request for caching")
             logger.warning("Falling back to non-cached request")
             return request
 
-    def extract_cache_metrics(self, response) -> CacheMetrics:
+    def extract_cache_metrics(self, response: Any) -> CacheMetrics:
         """Extract cache metrics from Gemini response"""
         try:
             usage_metadata = getattr(response, "usage_metadata", None)
@@ -110,7 +114,7 @@ class GeminiCacheStrategy(CacheStrategy):
             )
 
             return metrics
-        except Exception as e:
+        except Exception:
             logger.exception("Error extracting Gemini cache metrics")
             return CacheMetrics(
                 provider="gemini",

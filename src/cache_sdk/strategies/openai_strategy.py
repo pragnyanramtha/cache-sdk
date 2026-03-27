@@ -2,9 +2,11 @@
 
 import hashlib
 import logging
-from cache_sdk.strategies.base import CacheStrategy
-from cache_sdk.core.structures import CacheStructure, CacheMetrics
+from typing import Any, Dict
+
 from cache_sdk.core.config import CacheConfig
+from cache_sdk.core.structures import CacheMetrics, CacheStructure
+from cache_sdk.strategies.base import CacheStrategy
 
 logger = logging.getLogger(__name__)
 
@@ -42,6 +44,7 @@ class OpenAICacheStrategy(CacheStrategy):
     """
 
     VALID_RETENTION_POLICIES = {"in_memory", "24h"}
+    CACHE_KEY_LENGTH = 16
 
     def __init__(self, config: CacheConfig):
         super().__init__(config)
@@ -55,7 +58,9 @@ class OpenAICacheStrategy(CacheStrategy):
                 f"Please verify against latest OpenAI API documentation."
             )
 
-    def optimize_request(self, request: dict, structure: CacheStructure) -> dict:
+    def optimize_request(
+        self, request: Dict[str, Any], structure: CacheStructure
+    ) -> Dict[str, Any]:
         """
         Add OpenAI-specific cache parameters
 
@@ -79,12 +84,12 @@ class OpenAICacheStrategy(CacheStrategy):
             optimized["prompt_cache_retention"] = self.config.openai_retention_policy
 
             return optimized
-        except Exception as e:
+        except Exception:
             logger.exception("Error optimizing OpenAI request for caching")
             logger.warning("Falling back to non-cached request")
             return request
 
-    def _generate_cache_key(self, request: dict) -> str:
+    def _generate_cache_key(self, request: Dict[str, Any]) -> str:
         """
         Generate deterministic cache key from request
 
@@ -118,12 +123,12 @@ class OpenAICacheStrategy(CacheStrategy):
             return self._cache_key_cache[key_string]
 
         # Generate and cache the hash
-        cache_key = hashlib.sha256(key_string.encode()).hexdigest()[:16]
+        cache_key = hashlib.sha256(key_string.encode()).hexdigest()[: self.CACHE_KEY_LENGTH]
         self._cache_key_cache[key_string] = cache_key
 
         return cache_key
 
-    def extract_cache_metrics(self, response) -> CacheMetrics:
+    def extract_cache_metrics(self, response: Any) -> CacheMetrics:
         """Extract cache metrics from OpenAI response"""
         try:
             usage = getattr(response, "usage", None)
@@ -149,7 +154,7 @@ class OpenAICacheStrategy(CacheStrategy):
             )
 
             return metrics
-        except Exception as e:
+        except Exception:
             logger.exception("Error extracting OpenAI cache metrics")
             return CacheMetrics(
                 provider="openai",

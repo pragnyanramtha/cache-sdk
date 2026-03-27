@@ -1,8 +1,12 @@
 """Base class for cache strategies"""
 
+from __future__ import annotations
+
 from abc import ABC, abstractmethod
-from cache_sdk.core.structures import CacheStructure, CacheMetrics
+from typing import Any, Dict
+
 from cache_sdk.core.config import CacheConfig
+from cache_sdk.core.structures import CacheMetrics, CacheStructure
 
 
 class CacheStrategy(ABC):
@@ -12,7 +16,9 @@ class CacheStrategy(ABC):
         self.config = config
 
     @abstractmethod
-    def optimize_request(self, request: dict, structure: CacheStructure) -> dict:
+    def optimize_request(
+        self, request: Dict[str, Any], structure: CacheStructure
+    ) -> Dict[str, Any]:
         """
         Modify request with provider-specific cache parameters
 
@@ -26,7 +32,7 @@ class CacheStrategy(ABC):
         pass
 
     @abstractmethod
-    def extract_cache_metrics(self, response: dict) -> CacheMetrics:
+    def extract_cache_metrics(self, response: Any) -> CacheMetrics:
         """
         Extract cache hit/miss information from response
 

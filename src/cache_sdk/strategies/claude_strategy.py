@@ -1,9 +1,11 @@
 """Claude-specific caching strategy"""
 
 import logging
-from cache_sdk.strategies.base import CacheStrategy
-from cache_sdk.core.structures import CacheStructure, CacheMetrics, CacheRegionType
+from typing import Any, Dict, List
+
 from cache_sdk.core.config import CacheConfig
+from cache_sdk.core.structures import CacheMetrics, CacheStructure
+from cache_sdk.strategies.base import CacheStrategy
 
 logger = logging.getLogger(__name__)
 
@@ -45,7 +47,9 @@ class ClaudeCacheStrategy(CacheStrategy):
     def __init__(self, config: CacheConfig):
         super().__init__(config)
 
-    def optimize_request(self, request: dict, structure: CacheStructure) -> dict:
+    def optimize_request(
+        self, request: Dict[str, Any], structure: CacheStructure
+    ) -> Dict[str, Any]:
         """
         Add cache_control directives to Claude request
 
@@ -76,12 +80,12 @@ class ClaudeCacheStrategy(CacheStrategy):
                 )
 
             return optimized
-        except Exception as e:
+        except Exception:
             logger.exception("Error optimizing Claude request for caching")
             logger.warning("Falling back to non-cached request")
             return request
 
-    def _add_cache_control_to_system(self, system, structure: CacheStructure):
+    def _add_cache_control_to_system(self, system: Any, structure: CacheStructure):
         """Add cache_control to system prompt"""
         # Build cache_control with optional TTL
         cache_control = {"type": CLAUDE_CACHE_CONTROL_TYPE}
@@ -114,7 +118,9 @@ class ClaudeCacheStrategy(CacheStrategy):
             return result
         return system
 
-    def _add_cache_control_to_messages(self, messages: list, structure: CacheStructure) -> list:
+    def _add_cache_control_to_messages(
+        self, messages: List[dict], structure: CacheStructure
+    ) -> List[dict]:
         """Add cache_control to message blocks (except last user message)"""
         if not messages:
             return messages
@@ -163,7 +169,7 @@ class ClaudeCacheStrategy(CacheStrategy):
         result.append(messages[-1])
         return result
 
-    def extract_cache_metrics(self, response) -> CacheMetrics:
+    def extract_cache_metrics(self, response: Any) -> CacheMetrics:
         """Extract cache metrics from Claude response"""
         try:
             usage = getattr(response, "usage", None)
@@ -187,7 +193,7 @@ class ClaudeCacheStrategy(CacheStrategy):
             )
 
             return metrics
-        except Exception as e:
+        except Exception:
             logger.exception("Error extracting Claude cache metrics")
             return CacheMetrics(
                 provider="claude",
