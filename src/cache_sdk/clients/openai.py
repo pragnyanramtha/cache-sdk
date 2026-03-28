@@ -1,7 +1,9 @@
 """OpenAI client wrapper with caching support"""
 
-from openai import OpenAI, AsyncOpenAI
-from cache_sdk.clients.base import BaseCacheClient, BaseAsyncCacheClient
+from openai import AsyncOpenAI, OpenAI
+
+from cache_sdk.clients.base import BaseAsyncCacheClient, BaseCacheClient
+from cache_sdk.clients.proxies import AsyncChatProxy, ChatProxy
 from cache_sdk.core.config import CacheConfig
 
 
@@ -31,50 +33,8 @@ class OpenAIClient(BaseCacheClient, OpenAI):
     def __getattr__(self, name):
         """Delegate attribute access to parent OpenAI client"""
         if name == "chat":
-            return ChatProxy(self)
+            return ChatProxy(self, super(OpenAI, self).chat)
         return super().__getattr__(name)
-
-
-class ChatProxy:
-    """Proxy for chat attribute to intercept completions calls"""
-
-    def __init__(self, client: OpenAIClient):
-        self.client = client
-        self._chat = super(OpenAI, client).chat
-
-    def __getattr__(self, name):
-        """Delegate to chat, but intercept completions"""
-        if name == "completions":
-            return CompletionsProxy(self.client, self._chat.completions)
-        return getattr(self._chat, name)
-
-
-class CompletionsProxy:
-    """Proxy for chat.completions to intercept create calls"""
-
-    def __init__(self, client: OpenAIClient, completions):
-        self.client = client
-        self._completions = completions
-
-    def create(self, **kwargs):
-        """Intercept create with caching"""
-        # Convert to request format
-        request = dict(kwargs)
-
-        # Optimize for caching
-        optimized_request = self.client._optimize_request(request)
-
-        # Call parent's create
-        response = self._completions.create(**optimized_request)
-
-        # Record metrics
-        self.client._record_metrics(response)
-
-        return response
-
-    def __getattr__(self, name):
-        """Delegate other attributes"""
-        return getattr(self._completions, name)
 
 
 class OpenAIAsyncClient(BaseAsyncCacheClient, AsyncOpenAI):
@@ -103,47 +63,5 @@ class OpenAIAsyncClient(BaseAsyncCacheClient, AsyncOpenAI):
     def __getattr__(self, name):
         """Delegate attribute access to parent AsyncOpenAI client"""
         if name == "chat":
-            return AsyncChatProxy(self)
+            return AsyncChatProxy(self, super(AsyncOpenAI, self).chat)
         return super().__getattr__(name)
-
-
-class AsyncChatProxy:
-    """Proxy for async chat attribute"""
-
-    def __init__(self, client: OpenAIAsyncClient):
-        self.client = client
-        self._chat = super(AsyncOpenAI, client).chat
-
-    def __getattr__(self, name):
-        """Delegate to chat, but intercept completions"""
-        if name == "completions":
-            return AsyncCompletionsProxy(self.client, self._chat.completions)
-        return getattr(self._chat, name)
-
-
-class AsyncCompletionsProxy:
-    """Proxy for async chat.completions to intercept create calls"""
-
-    def __init__(self, client: OpenAIAsyncClient, completions):
-        self.client = client
-        self._completions = completions
-
-    async def create(self, **kwargs):
-        """Intercept async create with caching"""
-        # Convert to request format
-        request = dict(kwargs)
-
-        # Optimize for caching
-        optimized_request = self.client._optimize_request(request)
-
-        # Call parent's create
-        response = await self._completions.create(**optimized_request)
-
-        # Record metrics
-        self.client._record_metrics(response)
-
-        return response
-
-    def __getattr__(self, name):
-        """Delegate other attributes"""
-        return getattr(self._completions, name)

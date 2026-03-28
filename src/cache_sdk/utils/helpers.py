@@ -1,23 +1,63 @@
 """Helper utility functions"""
 
+from __future__ import annotations
 
-def estimate_tokens(text: str, tokens_per_char: float = 0.25) -> int:
+import json
+from typing import Any
+
+DEFAULT_TOKENS_PER_CHAR = 0.24
+DEFAULT_TOKENS_PER_WORD = 0.2
+NEWLINE_TOKEN_WEIGHT = 0.15
+SYMBOL_TOKEN_WEIGHT = 0.05
+MIN_TOKEN_ESTIMATE = 1
+
+
+def _normalize_text(value: Any) -> str:
+    """Convert arbitrary content to a string for token estimation."""
+    if isinstance(value, str):
+        return value
+    try:
+        return json.dumps(value, default=str)
+    except Exception:
+        return str(value)
+
+
+def estimate_tokens(
+    text: Any,
+    tokens_per_char: float = DEFAULT_TOKENS_PER_CHAR,
+    tokens_per_word: float = DEFAULT_TOKENS_PER_WORD,
+    provider: str | None = None,
+) -> int:
     """
-    Estimate token count from text
+    Estimate token count from text with lightweight heuristics.
 
-    Rule of thumb: 1 token ≈ 4 characters
-    Or: 1 token ≈ 1 word (roughly)
+    The default model assumes ~4 chars per token and lightly weights words,
+    newlines, and symbols to better approximate modern tokenizers while staying
+    dependency-free.
 
     Args:
-        text: Text to estimate
-        tokens_per_char: Tokens per character (default 0.25 = 4 chars/token)
+        text: Text (or JSON-serializable object) to estimate
+        tokens_per_char: Base tokens-per-character ratio
+        tokens_per_word: Supplemental tokens-per-word ratio
+        provider: Optional provider hint for future adjustments
 
     Returns:
         Estimated token count (minimum 1)
     """
-    if not isinstance(text, str):
-        return 1
-    return max(1, int(len(text) * tokens_per_char))
+    normalized = _normalize_text(text)
+    char_count = len(normalized)
+    word_count = len(normalized.split())
+    newline_count = normalized.count("\n")
+    symbol_count = sum(1 for ch in normalized if not ch.isalnum() and not ch.isspace())
+
+    base_tokens = char_count * tokens_per_char
+    word_tokens = word_count * tokens_per_word
+    newline_tokens = newline_count * NEWLINE_TOKEN_WEIGHT
+    symbol_tokens = symbol_count * SYMBOL_TOKEN_WEIGHT
+
+    estimate = base_tokens + word_tokens + newline_tokens + symbol_tokens
+
+    return max(MIN_TOKEN_ESTIMATE, int(estimate))
 
 
 def format_bytes(num_bytes: int) -> str:

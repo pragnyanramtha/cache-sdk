@@ -1,9 +1,11 @@
 """Groq-specific caching strategy"""
 
 import logging
-from cache_sdk.strategies.base import CacheStrategy
-from cache_sdk.core.structures import CacheStructure, CacheMetrics
+from typing import Any, Dict
+
 from cache_sdk.core.config import CacheConfig
+from cache_sdk.core.structures import CacheMetrics, CacheStructure
+from cache_sdk.strategies.base import CacheStrategy
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +33,9 @@ class GroqCacheStrategy(CacheStrategy):
     def __init__(self, config: CacheConfig):
         super().__init__(config)
 
-    def optimize_request(self, request: dict, structure: CacheStructure) -> dict:
+    def optimize_request(
+        self, request: Dict[str, Any], structure: CacheStructure
+    ) -> Dict[str, Any]:
         """
         Groq handles caching automatically
 
@@ -55,7 +59,7 @@ class GroqCacheStrategy(CacheStrategy):
         # (Future: could add request reordering for better prefix matching)
         return request
 
-    def extract_cache_metrics(self, response) -> CacheMetrics:
+    def extract_cache_metrics(self, response: Any) -> CacheMetrics:
         """Extract cache metrics from Groq response
 
         Note: Groq caching is fully automatic, server-side only.
@@ -85,7 +89,7 @@ class GroqCacheStrategy(CacheStrategy):
             )
 
             return metrics
-        except Exception as e:
+        except Exception:
             logger.exception("Error extracting Groq cache metrics")
             return CacheMetrics(
                 provider="groq",
